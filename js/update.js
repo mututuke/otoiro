@@ -23,6 +23,10 @@ if (sw) {
   // 最初の取りこみが途中で切れると、登録ごと消える。その時は、やり直す
   const alive = () => reg && (reg.installing || reg.waiting || reg.active);
   const look = () => { if (document.hidden) return; if (!alive()) register(); else reg.update().catch(() => { }); sw.controller?.postMessage('check'); swap(); };
-  register(); document.addEventListener('visibilitychange', look); addEventListener('online', look); setTimeout(() => sw.controller?.postMessage('check'), 4000);
+  // はじめての時は、ホームが出てから取りこむ（先に始めると、ホームの絵と回線を取り合って、出るのがおそくなる）
+  const begin = () => { if (sw.controller || window.__ready) register(); else setTimeout(begin, 200); }; begin();
+  document.addEventListener('visibilitychange', look); addEventListener('online', look);
+  // 開いただけでは、新しい版を見に行くのが何十秒もあとになることがある。ホームが出たころに、自分で見に行く
+  setTimeout(() => { if (sw.controller) look(); }, 4000);
   setInterval(() => { swap(); if (++t % 20 === 0 && !alive() && !document.hidden) register(); }, 1500);
 }
