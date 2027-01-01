@@ -1,8 +1,11 @@
 // ネットがなくても動くようにする。公開するたびに VERSION を1つ上げる（上げないと iPhone に古い画面が残る）
-const VERSION = 1;
-importScripts('./files.js');   // self.FILES = { ファイル: 中身の印 }、self.MARK = 全体の印。tools/files.mjs が作る
+const VERSION = 2;
+const MARK = '5d17b1af';   // 全体の印。tools/files.mjs が書く
+importScripts('./files.js?m=' + MARK);   // self.FILES = { ファイル: 中身の印 }、self.MARK = 全体の印。tools/files.mjs が作る
+// 公開の直後は、新しい sw.js と古い files.js が組で届くことがある。そのまま入れると、古い画面のまま止まりうるので、やめて次の機会に取り直す
+if (self.MARK !== MARK) throw new Error('old files.js');
 // 中身が1つでも変わったら、別の入れ物にする。VERSION を上げ忘れても、新旧がまざらない
-const PRE = 'otoiro-', NAME = PRE + 'v' + VERSION + '-' + self.MARK;
+const PRE = 'otoiro-', NAME = PRE + 'v' + VERSION + '-' + MARK;
 const LIST = Object.entries(self.FILES);
 const good = (r, h) => r && r.headers.get('x-mark') === h;
 
@@ -32,7 +35,7 @@ async function fill() {
   if (errs.length) throw errs[0];
 }
 let job = null;
-const heal = () => job ||= fill().catch(e => console.warn('fill', e.message)).finally(() => { job = null; });
+const heal = () => job ||= caches.open(NAME).then(c => c.keys()).then(k => k.length < LIST.length && fill()).catch(e => console.warn('fill', e.message)).finally(() => { job = null; });
 
 // 新しい版は、全部そろってから待つ。入れかわるのは、画面がホームに戻った時（遊びの途中で、新旧の絵や音が混ざらないように）
 self.addEventListener('install', e => e.waitUntil(fill()));
@@ -42,7 +45,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   e.respondWith((async () => {
     // 入れ物が開けない時（端末がいっぱい、など）は、ネットから読む
-    try { const c = await caches.open(NAME), hit = await c.match(e.request.mode === 'navigate' ? './index.html' : e.request, { ignoreSearch: true }); if (hit) return hit; } catch { }
+    // ? から後ろを取った名前で探す（ignoreSearch で探すと、入っている数だけ時間がかかり、遊びを開くのが何秒もおそくなる）
+    try { const c = await caches.open(NAME), hit = await c.match(e.request.mode === 'navigate' ? './index.html' : u.origin + u.pathname); if (hit) return hit; } catch { }
     return fetch(e.request);
   })());
 });

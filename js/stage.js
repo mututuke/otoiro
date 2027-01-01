@@ -49,14 +49,11 @@ const at = e => {
   if (V.rot) [x, y] = V.rot < 0 ? [-y, x] : [y, -x];
   return [x / V.u + W / 2, y / V.u + V.h / 2];
 };
-const firstTouch = new Set();
-export const onAnyTouch = f => firstTouch.add(f);
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   try { cv.setPointerCapture(e.pointerId); } catch { }
   const [x, y] = at(e), p = { id: e.pointerId, x, y, sx: x, sy: y, px: x, py: y, t: performance.now(), last: time(), dist: 0, d: {} };
   fingers.set(p.id, p);
-  firstTouch.forEach(f => f());
   handler?.down?.(p);
 });
 cv.addEventListener('pointermove', e => {
@@ -113,6 +110,8 @@ export function load(names) {
 export const has = n => !!cache.get(n)?.im;
 /** いまの場面で使わない絵を捨てる。canvas のメモリに上限があるため */
 export function keep(names) { const s = new Set(names); for (const [n, c] of cache) if (!s.has(n) && c.im) { c.mips.forEach(m => m.close ? m.close() : (m.width = 0)); cache.delete(n); } shelves.forEach(q => q.clear()); }
+/** 名ざしの絵だけを捨てる（同じ場面の中で、次の絵に入れかえる時） */
+export function drop(names) { for (const n of names) { const c = cache.get(n); if (!c?.im) continue; c.mips.forEach(m => m.close ? m.close() : (m.width = 0)); cache.delete(n); } }
 export const names = pre => Object.keys(RECT).filter(n => n.startsWith(pre));
 /** 小さく描くときは、半分ずつ縮めた絵を使う（ちらつき防止） */
 export function mip(n, scale) {

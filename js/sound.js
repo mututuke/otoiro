@@ -3,20 +3,25 @@ import { VOICE } from './voices.js';
 import { manual, time, clamp } from './stage.js';
 import { lsGet, lsSet } from './store.js';
 
-const H = [57, 63, 69, 75, 81], L = [48, 55, 62, 69], S = [60, 64, 68, 72];
+const H = [57, 63, 69, 75, 81], L = [48, 55, 62, 69];
 const INST = {
   piano: [45, 50, 53, 57, 60, 64, 67, 71, 74, 77, 81, 84], mbox: [60, 65, 70, 75, 80, 85, 90, 95], mari: [43, 48, 53, 58, 63, 68, 73, 78, 84], bell: [55, 61, 67, 73, 79, 85, 91], harp: [45, 52, 59, 66, 73, 80],
-  flute: H, brass: H, horn: L, cello: L, pad: L, v_duck: S, v_dog: S, v_rabbit: S, v_lizard: S, v_monkey: S,
+  flute: H, brass: H, horn: L, cello: L, pad: L,
 };
-const LOOP = new Set(['flute', 'brass', 'horn', 'cello', 'pad', 'v_duck', 'v_dog', 'v_rabbit', 'v_lizard', 'v_monkey']);
+const LOOP = new Set(['flute', 'brass', 'horn', 'cello', 'pad']);
 // 楽器ごとの聞こえる大きさをそろえる
-const GAIN = { piano: .62, mbox: .55, mari: .62, bell: .5, harp: .62, flute: .42, brass: .3, horn: .42, cello: .5, pad: .3, v_duck: .32, v_dog: .27, v_rabbit: .28, v_lizard: .29, v_monkey: .32 };
+const GAIN = { piano: .62, mbox: .55, mari: .62, bell: .5, harp: .62, flute: .42, brass: .3, horn: .42, cello: .5, pad: .3 };
 const P = 1.5;   // 伸ばす音は 1.5 秒で一周する
+/** 遊びの部品から楽器を足す。keys: 録ってある音の番号（snd/<n>_<番号>.mp3）、gain: 聞こえる大きさ、loop: 伸ばす楽器か */
+export function addInst(n, keys, gain = .5, loop = false) { INST[n] = keys; GAIN[n] = gain; if (loop) LOOP.add(n); }
 
 const KEY = 'otoiro.sound';
-let ctx = null, out, duck, fxBus, voiceBus, scope, on = lsGet(KEY) !== 'off', vol = 1, talking = null;
+let ctx = null, out, duck, fxBus, voiceBus, side = [], scope, on = lsGet(KEY) !== 'off', vol = 1, talking = null;
 const buf = new Map();
 const log = window.__snd = [];   // 動作の確認用
+let nth = 0;
+/** いままでに鳴らした音の数 */
+export const played = () => nth;
 
 /** 本体の消音スイッチが入っていても鳴らす。アプリの音を消している間は、ほかのアプリの音楽を止めない */
 const kind = () => { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'ambient'; } catch { } };
@@ -27,12 +32,24 @@ function boot() {
   lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = .003; lim.release.value = .18;
   out = ctx.createGain(); out.gain.value = 0;
   lim.connect(out); out.connect(ctx.destination);
-  duck = ctx.createGain(); duck.connect(lim); fxBus = ctx.createGain(); fxBus.connect(lim); voiceBus = ctx.createGain(); voiceBus.connect(lim);
+  // 声の間だけ、音楽と効果音をゆずらせる。声の言葉が分かる高さ（2kHzのまわり）は、さらに深く下げる
+  const lane = (lo, cut) => { const g = ctx.createGain(), q = ctx.createBiquadFilter(); q.type = 'peaking'; q.frequency.value = 1900; q.Q.value = .5; q.gain.value = 0; g.connect(q); q.connect(lim); side.push([g.gain, lo, 1], [q.gain, cut, 0]); return g; };
+  duck = lane(.36, -10); fxBus = lane(.5, -9); voiceBus = ctx.createGain(); voiceBus.gain.value = 1.3; voiceBus.connect(lim);
   newScope(); level(.6); ctx.onstatechange = () => { if (ctx.state === 'running') level(.35); };
 }
+/** T 秒から E 秒まで（E がなければ、すぐ元へ） */
+const yieldTo = (T, E) => { for (const [p, lo, hi] of side) { p.cancelScheduledValues(ctx.currentTime); if (E) p.setTargetAtTime(lo, T, .018); p.setTargetAtTime(hi, E || T, E ? .2 : .1); } };
 function newScope() { scope = { m: ctx.createGain(), f: ctx.createGain(), v: ctx.createGain(), live: new Set() }; scope.m.connect(duck); scope.f.connect(fxBus); scope.v.connect(voiceBus); }
 const level = (t = .08) => { if (ctx) { const g = out.gain; g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(on ? .9 * vol : 0, ctx.currentTime, t); } };
-export const now = () => ctx ? ctx.currentTime : time();
+// 遊びの時計。ふだんは音の時計と同じ。電話や Siri のあとに音の時計が止まることがあるので、0.3秒進まない時は、画面の時計で進める（音が出なくても、遊びは止めない）
+let a0 = -1, p0 = 0, off = 0;
+export const now = () => {
+  if (!ctx) return time(); const a = ctx.currentTime, p = time(), q = p - p0;
+  if (a !== a0) { if (q > .3) off += Math.max(0, q - (a - a0)); a0 = a; p0 = p; return a + off; }
+  return a + off + (q > .3 ? q : 0);
+};
+/** 音の時計が止まったままか（now() のすぐ後で見る） */
+const stuck = () => time() - p0 > .3;
 export const running = () => manual || ctx?.state === 'running';
 /** iPhone は指でさわった時にしか音を始められない。何度呼んでもよい */
 let asked = -1e9, seen = [-1, 0];
@@ -50,7 +67,7 @@ export function setOn(v) { on = v; lsSet(KEY, v ? 'on' : 'off'); if (ctx) kind()
 export function setVol(v) { vol = v; level(); }
 
 // ---- 読みこみ
-const files = n => INST[n] ? INST[n].map(m => `${n}_${m}`) : [n];
+const files = n => INST[n] ? INST[n].map(m => `${n}_${m}`) : [VOICE[n]?.f || n];   // 同じ言葉は、1つの声を使い回す
 const url = f => f in VOICE ? `./voice/${f}.mp3` : `./snd/${f}.mp3`;
 async function fetchOne(f) {
   if (buf.has(f)) return buf.get(f).p;
@@ -78,7 +95,7 @@ export function keep(names) { const s = new Set(names.flatMap(files)); for (cons
 
 // ---- 鳴らす
 function play(f, { t = 0, v = 1, rate = 1, bus = 'm', off = 0, dur, rel = .06, loop, atk = 0, pan = 0 }) {
-  log.push([+(now() + t).toFixed(3), f, +v.toFixed(2), +rate.toFixed(3)]); if (log.length > 4000) log.splice(0, 2000);
+  nth++; log.push([+(now() + t).toFixed(3), f, +v.toFixed(2), +rate.toFixed(3)]); if (log.length > 4000) log.splice(0, 2000);
   const e = buf.get(f);
   if (!ctx) return null;
   if (!e?.b) { fetchOne(f); return null; }
@@ -86,6 +103,7 @@ function play(f, { t = 0, v = 1, rate = 1, bus = 'm', off = 0, dur, rel = .06, l
     const t0 = performance.now(); if (t0 - asked < 400 && !loop) ctx.resume().then(() => { if (performance.now() - t0 < (bus === 'v' ? 1600 : 700)) play(f, { t, v, rate, bus, off, dur, rel, atk, pan }); }).catch(() => { });
     return null;
   }
+  if (stuck()) return null;   // 止まった時計の時刻でためると、動き出した時に、一度に鳴る
   const s = ctx.createBufferSource(), g = ctx.createGain(), T = ctx.currentTime + t;
   s.buffer = e.b; s.playbackRate.value = rate;
   if (loop && e.loop) { s.loop = true; [s.loopStart, s.loopEnd] = e.loop; }
@@ -98,7 +116,7 @@ function play(f, { t = 0, v = 1, rate = 1, bus = 'm', off = 0, dur, rel = .06, l
   h.stop = (r = rel, at = 0) => { if (h.end) return; h.end = 1; const q = Math.max(ctx.currentTime, T) + at; try { g.gain.cancelAndHoldAtTime ? g.gain.cancelAndHoldAtTime(q) : g.gain.cancelScheduledValues(q); g.gain.setTargetAtTime(0, q, r / 3); s.stop(q + r * 1.6); } catch { } };
   if (dur) { g.gain.setTargetAtTime(0, T + dur, rel / 3); s.stop(T + dur + rel * 1.6); }
   scope.live.add(h); s.onended = () => { h.live.delete(h); o.disconnect(); };
-  if (scope.live.size > 40) { const a = scope.live.values().next().value; scope.live.delete(a); a.stop(.05); }
+  if (scope.live.size > 56) { const a = scope.live.values().next().value; scope.live.delete(a); a.stop(.05); }
   return h;
 }
 const near = (n, m) => INST[n].reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a);
@@ -126,16 +144,14 @@ export function say(id, o = {}) {
   const left = talkLeft(); if (title && left && !id.startsWith('p_')) o = { ...o, t: (o.t || 0) + left + .15 }; else if (!o.over) talking?.stop(.05);
   title = id.startsWith('p_');
   until = now() + (o.t || 0) + v.d / (o.rate || 1);
-  const go = () => { talking = play(id, { bus: 'v', v: o.v ?? .95, rate: o.rate || 1, t: o.t || 0 }); if (ctx) { const g = duck.gain, T = ctx.currentTime + (o.t || 0); g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(.42, T, .05); g.setTargetAtTime(1, T + v.d / (o.rate || 1), .22); } };
-  if (ctx && !buf.get(id)?.b) { const t0 = now(); fetchOne(id).then(() => { if (now() - t0 < .8) go(); }); } else go();
+  const u = v.f || id, go = () => { talking = play(u, { bus: 'v', v: o.v ?? .95, rate: o.rate || 1, t: o.t || 0 }); if (ctx) { const T = ctx.currentTime + (o.t || 0); yieldTo(T, T + v.d / (o.rate || 1)); } };
+  if (ctx && !buf.get(u)?.b) { const t0 = now(); fetchOne(u).then(() => { if (now() - t0 < .8) go(); }); } else go();
   return v.d / (o.rate || 1) + (o.t || 0);
 }
 export const len = id => VOICE[id]?.d || 0;
 let until = 0, title = false;
 /** 声が鳴り終わるまでの残り（秒） */
 export const talkLeft = () => running() ? Math.max(0, until - now()) : 0;
-/** たいこの言葉を、1音ずつ */
-export function mora(id, i, o = {}) { const v = VOICE[id]; return play(id, { bus: 'v', v: o.v ?? 1, off: i * v.beat, dur: v.beat * .92, rel: .07, t: o.t || 0 }); }
 /** 場面が変わる時に、鳴っている音をなめらかに消す */
 export function clearScope(t = .4) {
   const left = title ? talkLeft() : 0, keep = left ? talking : null; if (!left) { talking = null; until = 0; title = false; }
@@ -143,7 +159,7 @@ export function clearScope(t = .4) {
   const s = scope; for (const g of [s.m, s.f, ...(left ? [] : [s.v])]) g.gain.setTargetAtTime(0, ctx.currentTime, t / 3);
   setTimeout(() => { s.live.forEach(h => { if (h !== keep) try { h.s.stop(); } catch { } }); s.m.disconnect(); s.f.disconnect(); if (!left) s.v.disconnect(); }, t * 1800);
   if (left) setTimeout(() => s.v.disconnect(), left * 1000 + 600);   // 遊びの名前は、場面が変わっても言い終える
-  duck.gain.cancelScheduledValues(ctx.currentTime); duck.gain.setTargetAtTime(1, ctx.currentTime, .1);
+  yieldTo(ctx.currentTime, left && ctx.currentTime + left);
   newScope();
 }
 

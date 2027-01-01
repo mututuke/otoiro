@@ -7,11 +7,13 @@ const HAN = 'ぱぴぷぺぽパピプペポ', HAS = 'はひふへほハヒフヘ
 const memo = new Map();
 // 点々と丸は細くする。同じ太さだと、つぶれて1つに見える
 const thin = (s, k) => Object.assign(s, { k });
+// 点々や丸が、もとの字にくっつく字の置き方：[横の縮め, 縦の縮め, 下げる量, 点々の場所]。tools/art_moji5.py と同じ
+const POS = { で: [.92, .95, 3, [[[64, 40], [70, 52]], [[78, 34], [84, 46]]]], ぼ: [.84, .9, 12], ぽ: [.84, .9, 12] };
 /** 1画ずつの点の列（100×100 の枠）。x+10000 の点は角 */
 export function strokes(ch) {
   if (memo.has(ch)) return memo.get(ch);
   let i, out;
-  const deco = (base, extra) => [...strokes(base).map(s => s.map(([x, y]) => [x * .88, y * .91 + 9])), ...extra];
+  const [sx, sy, dy, dots] = POS[ch] || [.88, .91, 9], deco = (base, extra) => [...strokes(base).map(s => s.map(([x, y]) => [x * sx, y * sy + dy])), ...(dots ? dots.map(q => thin(q.map(p => [...p]), .74)) : extra)];
   if ((i = DAKU.indexOf(ch)) >= 0) out = deco(SEI[i], [thin([[77, 5], [83, 17]], .74), thin([[93, -1], [99, 11]], .74)]);
   else if ((i = HAN.indexOf(ch)) >= 0) out = deco(HAS[i], [thin(Array.from({ length: 21 }, (_, k) => [89 + Math.sin(k / 20 * 6.283) * 10, 8 - Math.cos(k / 20 * 6.283) * 10]), .64)]);
   else if ((i = SMALL.indexOf(ch)) >= 0) out = strokes(BIG[i]).map(s => s.map(([x, y]) => [x * .64 + 12, y * .64 + 34]));

@@ -1,22 +1,21 @@
 // 動物の人形。紙の部品を小さな canvas の上で重ね、部品どうしの影も落とす
-import { V, load, shelf, mip, rect, canvas, soften, lerp, clamp, spring, sp, TAU, rnd, wob, names } from './stage.js';
+import { V, shelf, mip, rect, canvas, soften, clamp, spring, sp, rnd, wob, names } from './stage.js';
 
 const ORDER = {
-  duck: 'tail body feet armL armR head mouth beakL beakU', dog: 'tail body feet armL armR head earL earR mouth', rabbit: 'tail body feet armL armR earL earR head mouth', lizard: 'tail frill body feet armL armR head mouth',
+  duck: 'tail body feet armL armR head mouth beakL beakU', dog: 'tail body feet armL armR head earL earR mouth', rabbit: 'tail body feet armL armR earL earR head mouth',
   monkey: 'tail body feet armL armR earL earR head mouth', bear: 'body feet armL armR earL earR head mouth', panda: 'body feet armL armR earL earR head mouth', frog: 'feet body armL armR head mouth',
   cat: 'tail body feet armL armR earL earR head mouth', elephant: 'tail body feet armL armR earL earR head mouth trunk',
 };
 for (const k in ORDER) ORDER[k] = ORDER[k].split(' ');
 // 目の位置 [x, y]、口の上端 y、声の高さの目安
-const FACE = {
-  duck: [36, -8, 34], dog: [39, -8, 44], rabbit: [41, -6, 40], lizard: [47, -28, 32], monkey: [29, -9, 40], bear: [42, -9, 42], panda: [42, -6, 42], frog: [49, -53, 30], cat: [42, -7, 40], elephant: [40, -6, 52],
+export const FACE = {
+  duck: [36, -8, 34], dog: [39, -8, 44], rabbit: [41, -6, 40], monkey: [29, -9, 40], bear: [42, -9, 42], panda: [42, -6, 42], frog: [49, -53, 30], cat: [42, -7, 40], elephant: [40, -6, 52],
 };
-const PIVOT = { armL: [-50, 106], armR: [50, 106], earL: [-66, -40], earR: [66, -40], tail: [50, 200], frill: [0, 6], trunk: [0, 14], head: [0, 72], legL: [-26, 186], legR: [26, 186] };
-const EARP = { rabbit: [34, -62], dog: [64, -58], monkey: [80, 0], elephant: [66, -6], cat: [58, -56] };
+const PIVOT = { armL: [-50, 106], armR: [50, 106], earL: [-66, -40], earR: [66, -40], tail: [50, 200], trunk: [0, 14], head: [0, 72], legL: [-26, 186], legR: [26, 186] };
+export const EARP = { rabbit: [34, -62], dog: [64, -58], monkey: [80, 0], elephant: [66, -6], cat: [58, -56] };
 export const CAST = Object.keys(ORDER);
-export const NAME = { duck: 'あひる', dog: 'いぬ', rabbit: 'うさぎ', lizard: 'えりまきとかげ', monkey: 'おさる', bear: 'くま', panda: 'ぱんだ', frog: 'かえる', cat: 'ねこ', elephant: 'ぞう' };
+export const NAME = { duck: 'あひる', dog: 'いぬ', rabbit: 'うさぎ', monkey: 'おさる', bear: 'くま', panda: 'ぱんだ', frog: 'かえる', cat: 'ねこ', elephant: 'ぞう' };
 export const castFiles = who => [...who.flatMap(w => names(`cast/${w}_`)), ...names('cast/face_')];
-export const loadCast = who => load(castFiles(who));
 
 const SH = 'rgba(46,24,38,.42)';
 const shCache = shelf(5e6);
@@ -40,8 +39,8 @@ const X0 = -172, X1 = 172, Y0 = -212, Y1 = 262;
 export class Actor {
   constructor(who, o = {}) {
     this.still = 9; this.who = who; this.x = 0; this.y = 0; this.s = 1; this.flip = 1; this.seed = rnd(100); this.t = rnd(10);
-    Object.assign(this, { rot: 0, sx: 1, sy: 1, hr: 0, hx: 0, hy: 0, lx: 0, ly: 0, aL: .42, aR: -.42, liftL: 0, liftR: 0, inL: 0, inR: 0, legs: false, kL: 0, kR: 0, uL: 0, uR: 0, eyes: 'open', mouth: null, open: 1, front: false, frill: .74, shade: 1, alpha: 1, blinkT: rnd(1, 4), idle: 1, look: null, jump: 0, lean: 0, ears: 0, hold: 0 }, o);
-    this.S = { hr: sp(), hx: sp(), hy: sp(), lx: sp(), ly: sp(), aL: sp(this.aL), aR: sp(this.aR), lL: sp(), lR: sp(), iL: sp(), iR: sp(), sx: sp(1), sy: sp(1), ear: sp(), tail: sp(), trunk: sp(), frill: sp(this.frill), jump: sp(), lean: sp(), rot: sp(), open: sp(0), kL: sp(), kR: sp(), uL: sp(), uR: sp() };
+    Object.assign(this, { rot: 0, sx: 1, sy: 1, hr: 0, hx: 0, hy: 0, lx: 0, ly: 0, aL: .42, aR: -.42, liftL: 0, liftR: 0, inL: 0, inR: 0, legs: false, kL: 0, kR: 0, uL: 0, uR: 0, eyes: 'open', mouth: null, open: 1, front: false, shade: 1, alpha: 1, blinkT: rnd(1, 4), idle: 1, look: null, jump: 0, lean: 0, ears: 0, hold: 0 }, o);
+    this.S = { hr: sp(), hx: sp(), hy: sp(), lx: sp(), ly: sp(), aL: sp(this.aL), aR: sp(this.aR), lL: sp(), lR: sp(), iL: sp(), iR: sp(), sx: sp(1), sy: sp(1), ear: sp(), tail: sp(), trunk: sp(), jump: sp(), lean: sp(), rot: sp(), open: sp(0), kL: sp(), kR: sp(), uL: sp(), uR: sp() };
     this.hz = 3.2; this.z = .52;
   }
   /** 腕だけを別の絵にする。体と腕の間に、大きな物をはさむため */
@@ -70,7 +69,6 @@ export class Actor {
     spring(S.ear, this.ears - S.hr.v * .035 - S.jump.v * .0006, 2.8, .22, dt);
     spring(S.tail, Math.sin(t * 2.6 + this.seed) * .06 * n - S.lean.v * .05, 2.4, .3, dt);
     spring(S.trunk, wob(t * .9, this.seed + 3) * .09 * n + S.hr.x * -.6 + (this.trunk || 0), 2, .4, dt);
-    spring(S.frill, this.frill, 3.2, .34, dt);
     spring(S.open, this.mouth ? this.open : 0, 9, .8, dt);
     if (S.jump.v || S.jump.x) { S.jump.v += 980 * dt; S.jump.x += S.jump.v * dt; if (S.jump.x > 0) { const hit = S.jump.v; S.jump.x = 0; S.jump.v = 0; if (hit > 60) this.squash(clamp(hit / 2600, 0, .14)); this.onLand?.(); } }
     this.blinkT -= dt;
@@ -108,8 +106,6 @@ export class Actor {
     };
     const about = (px, py, r, sx = 1, sy = 1) => { c.translate(px, py); c.rotate(r); c.scale(sx, sy); c.translate(-px, -py); };
     const arms = () => {
-      // 顔をかくす大きな手。0 = 下ろす、1 = 顔の前。横を通って上がる
-      if (this.paw > .03) { for (const s of ['L', 'R']) { const [px, py] = PIVOT['arm' + s], d = s === 'L' ? -1 : 1, p = this.paw; base(); about(px, py, d * 2.84 * (1 - p), lerp(.66, 1, p), lerp(.66, 1, p)); put(`cast/${who}paw_${s}`, 1, 5, 9); } return; }
       for (const s of ['L', 'R']) {
         const [px, py] = PIVOT['arm' + s], i = S['i' + s].x, l = S['l' + s].x;
         // 腕を高く上げた時は、肩から出る方の腕も描く。無いと、腕が体から離れて浮いて見える
@@ -142,13 +138,12 @@ export class Actor {
     if (this.only) arms(); else for (const p of ORDER[who]) {
       if (p === 'armL') { if (!this.front) arms(); continue; }
       if (p === 'armR') continue;
-      if (p === 'mouth') { mouth(); eyes(); continue; }
+      if (p === 'mouth') { mouth(); eyes(); if (this.onFace) { headT(); this.onFace(c); } continue; }
       if (p === 'head') { headT(); put(`cast/${who}_head`, 1, 4.5, 8); continue; }
       if (p === 'beakU') { headT(); c.translate(lx * 5, ly * 3 - clamp(S.open.x) * 3); put(`cast/${who}_beakU`, 1, 2.6, 4); continue; }
       if (p === 'beakL') { headT(); c.translate(lx * 5, ly * 3 + clamp(S.open.x) * (this.mouth === 'U' || this.lastMouth === 'U' ? 8 : 17)); put(`cast/${who}_beakL`, 1, 2.2, 3); continue; }
       if (p === 'trunk') { headT(); c.translate(lx * 6, 16 + ly * 4); about(0, 4, S.trunk.x); put(`cast/${who}_trunk`, 1, 4, 7); continue; }
       if (p === 'earL' || p === 'earR') { const s = p === 'earL' ? -1 : 1, q = EARP[who] || PIVOT.earR; headT(); about(s * q[0], q[1], S.ear.x * (who === 'rabbit' ? 1.5 : 1) * (s > 0 ? 1 : 1) + s * S.ear.v * .012 + s * (this.flap || 0)); put(`cast/${who}_${p}`); continue; }
-      if (p === 'frill') { headT(.7); about(0, 6, 0, S.frill.x, S.frill.x); put(`cast/${who}_frill`, 1, 4, 7); continue; }
       if (p === 'tail') { if (this.noTail) continue; base(); about(PIVOT.tail[0], PIVOT.tail[1], S.tail.x); put(`cast/${who}_tail`, 0); continue; }
       if (p === 'feet') { if (this.legs) continue; base(); put(`cast/${who}_feet`, 1); continue; }
       base(); about(0, 220, 0, 1 - br * .004, 1 + br * .008); put(`cast/${who}_${p}${this.legs && who === 'frog' ? 'S' : ''}`, 1);

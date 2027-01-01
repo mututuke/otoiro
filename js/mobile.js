@@ -1,5 +1,5 @@
 // モビールの動き。さおの回転（ヨー）、傾き、糸のゆれ、形の回転を、それぞれ軽い物理で動かす
-import { V, load, shelf, mip, rect, canvas, clamp, spring, sp, wob, rnd, TAU } from './stage.js';
+import { V, shelf, mip, rect, canvas, clamp, spring, sp, wob, rnd, TAU } from './stage.js';
 
 const tinted = shelf(14e6), TURN = .68;
 /** 影・陰・光のために、形だけを1色で塗った絵を作る */

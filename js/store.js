@@ -1,5 +1,5 @@
 // 設定と作品の保存。すべてこの端末の中だけ
-const S = 'otoiro.set', DEF = { min: 10, flags: 2, name: '', vol: 1, kana: 'h' };
+const S = 'otoiro.set', DEF = { min: 10, flags: 2, name: '', vol: 1, kana: 'h', age: 2, lv: {}, order: 'a' };
 /** 端末の設定で使えない時や、いっぱいの時も、遊びは止めない */
 export const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 export const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
@@ -9,7 +9,11 @@ export const set = Object.assign({}, DEF, read(S, {}));
 export function save(o) { Object.assign(set, o); lsSet(S, JSON.stringify(set)); }
 /** 和音の旗の記録：日ごとの [正解, 回数] */
 export const log = read('otoiro.flags', {});
-export function record(ok) { const d = new Date(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; const v = log[k] ||= [0, 0]; v[1]++; if (ok) v[0]++; lsSet('otoiro.flags', JSON.stringify(log)); }
+const day = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+export function record(ok) { const k = day(), v = log[k] ||= [0, 0]; v[1]++; if (ok) v[0]++; lsSet('otoiro.flags', JSON.stringify(log)); }
+/** 遊びごとの小さな記録（作った曲、できた九九など）。k は遊びの名前 */
+export const memo = read('otoiro.memo', {});
+export function remember(k, v) { memo[k] = v; lsSet('otoiro.memo', JSON.stringify(memo)); }
 /** いろあつめで見つけた色（新しい順に 4 つ）。rgb は 0〜255 */
 export const found = read('otoiro.colors', []);
 export function addColor(rgb, name) { found.unshift({ rgb, name }); found.length = Math.min(4, found.length); lsSet('otoiro.colors', JSON.stringify(found)); }
@@ -49,14 +53,21 @@ export const toUrl = a => URL.createObjectURL(new Blob([a.data], { type: a.type 
 const b64 = async buf => (await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(new Blob([buf])); })).split(',')[1] || '';
 /** 絵は1枚を1行に書く。たくさんあっても、全部を1つの大きな字の列にしないため */
 export async function exportAll() {
-  const parts = [JSON.stringify({ app: 'otoiro', v: 1, set, flags: log, colors: found }).slice(0, -1) + ',"art":[']; let n = 0;
+  const parts = [JSON.stringify({ app: 'otoiro', v: 1, set, flags: log, colors: found, memo }).slice(0, -1) + ',"art":[']; let n = 0;
   for (const id of await artIds()) { const a = await getArt(id).catch(() => null); if (a) parts.push(new Blob([(n++ ? ',\n' : '\n') + JSON.stringify({ ...a, data: await b64(a.data) })])); }
-  return new File([...parts, '\n]}'], `otoiro-${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' });
+  return new File([...parts, '\n]}'], `otoiro-${day()}.json`, { type: 'application/json' });
 }
 async function* lines(file) {
   const d = new TextDecoder(), N = 1 << 20; let s = '';
   for (let i = 0; i < file.size; i += N) { s += d.decode(await file.slice(i, i + N).arrayBuffer(), { stream: true }); const L = s.split('\n'); s = L.pop(); yield* L; }
   yield s;
+}
+/** 読み込むファイルの設定を、使える値だけにする。1つおかしいだけで、ホームが止まることがあるため */
+function fit(s) {
+  const q = Object.fromEntries(Object.entries(s).filter(([k, v]) => !(k in DEF) || typeof v === typeof DEF[k])); if (!q.lv) delete q.lv;
+  for (const [k, a, b] of [['flags', 2, 9], ['age', 0, 5]]) if (k in q) q[k] = Math.round(Math.max(a, Math.min(b, q[k])));
+  if ('vol' in q) q.vol = Math.max(.15, Math.min(1, q.vol)); if (![0, 3, 5, 10, 15].includes(q.min)) delete q.min; if (q.lv) q.lv = Object.fromEntries(Object.entries(q.lv).filter(([, v]) => [1, 2, 3, 4].includes(v)));
+  return q;
 }
 /** 作品は足すだけで、端末にある絵は上書きしない。こわれた1枚は飛ばす。設定は、絵が入ってから。{ 増えた数, こわれていた数 } を返す */
 export async function importAll(file) {
@@ -72,7 +83,8 @@ export async function importAll(file) {
       await tx('readwrite', s => s.put({ ...a, data: u.buffer })); have.add(a.id); n++;
     } catch { bad++; }
   }
-  const q = Object.fromEntries(Object.entries(o.set || {}).filter(([k, v]) => !(k in DEF) || typeof v === typeof DEF[k])); if (q.flags) q.flags = Math.max(2, Math.min(9, q.flags)); save(q);
+  save(fit(o.set || {}));
+  for (const [k, v] of Object.entries(o.memo || {})) if (!(k in memo)) memo[k] = v; lsSet('otoiro.memo', JSON.stringify(memo));
   for (const [d, v] of Object.entries(o.flags || {})) if (!(log[d]?.[1] >= v[1])) log[d] = v; lsSet('otoiro.flags', JSON.stringify(log));
   if (o.colors?.length) { found.splice(0, found.length, ...o.colors.slice(0, 4)); lsSet('otoiro.colors', JSON.stringify(found)); }
   return { n, bad };

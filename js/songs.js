@@ -9,34 +9,14 @@ const bars = s => s.split('|').map(b => b.trim().split(/\s+/));
 const STYLE = {
   // やさしい分散和音
   lull: (c, i, M) => { const o = [], h = M / c.length; c.forEach((n, k) => { const q = CH[n]; o.push([k * h, 'harp', q[0], h, .5]); for (let b = 1; b < h; b++) o.push([k * h + b, 'harp', q[1 + (b - 1) % 3], 1, .3]); if (h === 1) o.push([k * h + .5, 'harp', q[2], .5, .26]); }); return o; },
-  // ずん・ちゃっ
-  bounce: (c, i, M) => { const o = []; for (let b = 0; b < M; b++) { const q = CH[c[Math.floor(b / (M / c.length))]]; if (b % 2 === 0) o.push([b, 'mari', q[0] + (q[0] < 48 ? 12 : 0), 1, .62]); else for (const m of q.slice(1)) o.push([b, 'piano', m, .4, .26]); } return o; },
-  // 踊り：低い音・手拍子・シェイカー
-  dance: (c, i, M) => { const o = []; for (let b = 0; b < M; b++) { const q = CH[c[Math.floor(b / (M / c.length))]]; o.push([b, 'mari', b % 2 ? q[1] - 12 + 7 * 0 : q[0], 1, .55]); if (b % 2) { for (const m of q.slice(1)) o.push([b, 'piano', m, .3, .3]); o.push([b, 'fx:clap', 0, 0, .32]); } else o.push([b, 'fx:kick', 0, 0, .5]); o.push([b, 'fx:shaker', 0, 0, .16], [b + .5, 'fx:shaker', 0, 0, .24]); } return o; },
 };
-const song = (o) => { const M = o.meter || 4, c = bars(o.ch); return { ...o, meter: M, mel: mel(o.mel), chords: c, acc: (q, i) => STYLE[o.style || 'bounce'](q, i, M) }; };
+const song = (o) => { const M = o.meter || 4, c = bars(o.ch); return { ...o, meter: M, mel: mel(o.mel), chords: c, acc: (q, i) => STYLE[o.style](q, i, M) }; };
 
 export const SONGS = {
   // フランス民謡
   kirakira: song({ name: 'きらきらぼし', bpm: 96, style: 'lull',
     mel: 'C4 C4 G4 G4 A4 A4 G4/2 F4 F4 E4 E4 D4 D4 C4/2 G4 G4 F4 F4 E4 E4 D4/2 G4 G4 F4 F4 E4 E4 D4/2 C4 C4 G4 G4 A4 A4 G4/2 F4 F4 E4 E4 D4 D4 C4/2',
     ch: 'C|F C|F C|G7 C|C F|C G7|C F|C G7|C|F C|F C|G7 C' }),
-  // ドイツ民謡
-  kaeru: song({ name: 'かえるのがっしょう', bpm: 120,
-    mel: 'C4 D4 E4 F4 E4 D4 C4/2 E4 F4 G4 A4 G4 F4 E4/2 C4/2 C4/2 C4/2 C4/2 C4/.5 C4/.5 D4/.5 D4/.5 E4/.5 E4/.5 F4/.5 F4/.5 E4 D4 C4/2',
-    ch: 'C G7 C G7|G7 C|C F C F|G7 C|C|C|C G7 C G7|G7 C' }),
-  // ドイツの古い童謡 Hänschen klein が元とされる曲
-  chouchou: song({ name: 'ちょうちょう', bpm: 116,
-    mel: 'G4 E4 E4/2 F4 D4 D4/2 C4 D4 E4 F4 G4 G4 G4/2 G4 E4 E4 E4 F4 D4 D4 D4 C4 E4 G4 G4 E4 E4 E4/2 D4 D4 D4 D4 D4 E4 F4/2 E4 E4 E4 E4 E4 F4 G4/2 G4 E4 E4 E4 F4 D4 D4/2 C4 E4 G4 G4 E4 E4 E4/2',
-    ch: 'C|G7|C G7 C G7|C|C|G7|C G7|C|G7|G7 C G7 G7|C|C G7 C C|C|G7|C G7|C' }),
-  // 作曲：梁田貞
-  donguri: song({ name: 'どんぐりころころ', bpm: 104,
-    mel: 'G4 E4/.5 E4/.5 F4/.5 E4/.5 D4/.5 C4/.5 G4 E4/.5 E4/.5 D4/2 E4/.5 E4/.5 G4/.5 G4/.5 A4/.5 A4/.5 -/.5 A4/.5 C5 E4/.5 E4/.5 G4 - G4/.5 G4/.5 E4/.5 E4/.5 F4/.5 E4/.5 D4/.5 C4/.5 G4 E4/.5 E4/.5 D4 - G4 E4 A4 G4/.5 G4/.5 A4/.5 A4/.5 B4/.5 B4/.5 C5/2',
-    ch: 'C F|C G7|C F|C G7|C F|C G|C F|G7 C' }),
-  // 作曲：ルソー
-  musunde: song({ name: 'むすんでひらいて', bpm: 104,
-    mel: 'E4 E4/.5 D4/.5 C4 C4 D4 D4 E4/.5 D4/.5 C4 G4 G4/.5 F4/.5 E4 E4 D4/.5 C4/.5 D4/.5 E4/.5 C4 - E4 E4/.5 F4/.5 G4 G4 A4 A4 G4/.5 F4/.5 E4 E4 E4/.5 F4/.5 G4 G4 A4 A4 G4 - E4 E4/.5 D4/.5 C4 C4 D4 D4 E4/.5 D4/.5 C4 G4 G4/.5 F4/.5 E4 E4 D4/.5 C4/.5 D4/.5 E4/.5 C4 -',
-    ch: 'C|G7 C|C|G7 C|C|F C|C|F G|C|G7 C|C|G7 C' }),
   // 詞：北原白秋　曲：草川信
   yurikago: song({ name: 'ゆりかごのうた', bpm: 66, style: 'lull', key: 0,
     mel: 'G4 A4/.5 G4/.5 E4 C4 D4/1.5 E4/.5 D4 - A3 C4/.5 A3/.5 G3 C4 E4 G4/.5 E4/.5 D4 - E4/1.5 E4/.5 E4 D4/.5 E4/.5 G4/1.5 G4/.5 A4 G4 E4/1.5 G4/.5 E4 D4 C4/3 -',

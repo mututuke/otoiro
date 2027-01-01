@@ -1,5 +1,5 @@
 // 遊びの場面で共通に使う小道具
-import { V, W, shelf, spr, mip, rect, canvas, rnd, TAU, clamp, lerp, ease, sp, spring } from '../stage.js';
+import { V, W, shelf, spr, mip, rect, canvas, rnd, TAU, clamp, ease } from '../stage.js';
 import { paperText, ink, width, stamp, card } from '../text.js';
 
 /** 背景は下にそろえる（どの大きさの画面でも、足もとが切れないように） */
